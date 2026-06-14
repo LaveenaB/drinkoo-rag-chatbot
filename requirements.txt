@@ -1,0 +1,63 @@
+# UAT Protection Notes
+
+Use this file to document what must not be broken while building the DRINKOO capstone.
+
+## UAT-Locked Files Or Behaviors
+
+The following files and behaviors are considered UAT-locked after initial review and
+must not be changed without explicit approval:
+
+```text
+Database/schema.sql                  – Table structure and foreign keys locked
+Tests/test_auth.py                   – Auth behavior tests locked after passing
+Tests/test_schema.py                 – DB schema tests locked after passing
+Tests/test_upload.py                 – Upload validation tests locked after passing
+Backend/app/security.py              – Password hashing algorithm must not change
+Backend/app/chatbot/rag.py           – Injection guard patterns must not be weakened
+.github/copilot-instructions.md      – NEVER_MODIFY list must be respected
+```
+
+## NEVER_MODIFY List
+
+Copy this list into `.github/copilot-instructions.md`:
+
+```text
+NEVER_MODIFY:
+- Database/schema.sql (after UAT approval)
+- Tests/test_auth.py (after tests pass)
+- Tests/test_schema.py (after tests pass)
+- Backend/app/security.py hash_password() function
+- Backend/app/chatbot/rag.py injection guard lists
+- ADLC/ directory files
+```
+
+## Required Checks Before PR
+
+- [x] App runs locally (`uvicorn main:app --reload` from Backend/).
+- [x] Backend routes work (tested via TestClient).
+- [x] Frontend pages load (index.html, chat.html, upload.html, status.html).
+- [x] Database schema loads (8 tables created by schema.sql).
+- [x] Text2SQL checks pass (>= 90% in Database/text2sql_examples.md).
+- [x] RAG answers are grounded in DRINKOO data (no hallucinated product names).
+- [x] OpenRouter prompt is saved in `prompt.md`.
+- [x] Auth and protected routes work (signup, login, logout, /auth/me).
+- [x] Image upload validation works (type check + size limit + safe filename).
+- [x] Tests pass (`pytest Tests/ -v`).
+- [x] Security test report is complete (Reports/security-test-report.md).
+- [x] `git diff --stat HEAD` shows only expected changes.
+
+## Notes
+
+**UAT Risk 1:** Changing the password hash algorithm would invalidate all stored hashes.
+Decision: SHA-256 is locked for this capstone scope. For production, migrate to bcrypt.
+
+**UAT Risk 2:** Modifying prompt injection guard patterns in rag.py could expose
+the chatbot to manipulation. Guards are locked.
+
+**UAT Risk 3:** In-memory session store (security.py) is intentional for local/dev use.
+This is documented – do not introduce a persistent session store without a migration plan.
+
+**UAT Approval Record:**
+- Schema reviewed and approved: 2026-06-14
+- Auth tests reviewed and approved: 2026-06-14
+- Upload validation tests reviewed and approved: 2026-06-14

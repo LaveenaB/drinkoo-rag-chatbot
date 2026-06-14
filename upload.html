@@ -1,0 +1,190 @@
+-- =====================================================================
+-- DRINKOO RAG Chatbot Platform - SQLite Database Schema
+-- =====================================================================
+-- Purpose: Define the complete database structure for DRINKOO
+-- Database: SQLite (version 3+)
+-- Tables: users, products, ingredients, product_ingredients,
+--         orders, support_articles, promotions, chat_sessions
+--
+-- To load this schema:
+--   sqlite3 drinkoo.db < Database/schema.sql
+-- =====================================================================
+
+PRAGMA foreign_keys = ON;
+
+-- =====================================================================
+-- Table: users
+-- Purpose: Store registered user accounts with hashed passwords
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS users (
+    user_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT    NOT NULL UNIQUE,
+    email      TEXT    NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role       TEXT    NOT NULL DEFAULT 'customer',  -- 'customer' | 'admin'
+    is_active  INTEGER NOT NULL DEFAULT 1,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_users_email    ON users(email);
+
+-- =====================================================================
+-- Table: products
+-- Purpose: Store DRINKOO beverage product catalogue
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS products (
+    product_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_code    TEXT    NOT NULL UNIQUE,
+    product_name    TEXT    NOT NULL,
+    category        TEXT    NOT NULL,  -- e.g. 'soda', 'juice', 'sparkling'
+    flavor          TEXT    NOT NULL,
+    size_ml         INTEGER NOT NULL,
+    sugar_g_per_100ml REAL  NOT NULL DEFAULT 0.0,
+    calories_per_100ml REAL NOT NULL DEFAULT 0.0,
+    price_inr       REAL    NOT NULL,
+    is_bulk_available INTEGER NOT NULL DEFAULT 0,
+    is_active       INTEGER NOT NULL DEFAULT 1,
+    description     TEXT,
+    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_products_active   ON products(is_active);
+CREATE INDEX IF NOT EXISTS idx_products_flavor   ON products(flavor);
+
+-- =====================================================================
+-- Table: ingredients
+-- Purpose: Store all possible ingredients used in DRINKOO products
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS ingredients (
+    ingredient_id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    ingredient_name TEXT    NOT NULL UNIQUE,
+    allergen_flag   INTEGER NOT NULL DEFAULT 0,  -- 1 = known allergen
+    is_natural      INTEGER NOT NULL DEFAULT 1,
+    notes           TEXT
+);
+
+-- =====================================================================
+-- Table: product_ingredients
+-- Purpose: Many-to-many link between products and ingredients
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS product_ingredients (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id     INTEGER NOT NULL,
+    ingredient_id  INTEGER NOT NULL,
+    quantity_notes TEXT,   -- e.g. 'trace', 'primary', '10mg per 100ml'
+    UNIQUE (product_id, ingredient_id),
+    FOREIGN KEY (product_id)    REFERENCES products(product_id),
+    FOREIGN KEY (ingredient_id) REFERENCES ingredients(ingredient_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_prod_ingr_product    ON product_ingredients(product_id);
+CREATE INDEX IF NOT EXISTS idx_prod_ingr_ingredient ON product_ingredients(ingredient_id);
+
+-- =====================================================================
+-- Table: orders
+-- Purpose: Track customer orders for DRINKOO products
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS orders (
+    order_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL,
+    product_id    INTEGER NOT NULL,
+    quantity      INTEGER NOT NULL DEFAULT 1,
+    unit_price_inr REAL   NOT NULL,
+    total_inr     REAL    GENERATED ALWAYS AS (quantity * unit_price_inr) VIRTUAL,
+    status        TEXT    NOT NULL DEFAULT 'pending',  -- 'pending'|'shipped'|'delivered'|'cancelled'|'damaged'
+    shipping_address TEXT,
+    tracking_code TEXT,
+    placed_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id)    REFERENCES users(user_id),
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user_id   ON orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_status    ON orders(status);
+CREATE INDEX IF NOT EXISTS idx_orders_placed_at ON orders(placed_at);
+
+-- =====================================================================
+-- Table: support_articles
+-- Purpose: Knowledge base articles for the RAG chatbot
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS support_articles (
+    article_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    category    TEXT    NOT NULL,  -- 'shipping','returns','products','general','billing'
+    content     TEXT    NOT NULL,
+    keywords    TEXT,              -- comma-separated tags for retrieval
+    is_published INTEGER NOT NULL DEFAULT 1,
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_articles_category ON support_articles(category);
+CREATE INDEX IF NOT EXISTS idx_articles_published ON support_articles(is_published);
+
+-- =====================================================================
+-- Table: promotions
+-- Purpose: Active and historical promotions for DRINKOO products
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS promotions (
+    promo_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    promo_code    TEXT    NOT NULL UNIQUE,
+    title         TEXT    NOT NULL,
+    description   TEXT    NOT NULL,
+    product_id    INTEGER,                 -- NULL = all products
+    category      TEXT,                   -- NULL = all categories
+    discount_pct  REAL    NOT NULL DEFAULT 0.0,
+    min_qty       INTEGER NOT NULL DEFAULT 1,
+    valid_from    DATE    NOT NULL,
+    valid_until   DATE    NOT NULL,
+    is_active     INTEGER NOT NULL DEFAULT 1,
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (product_id) REFERENCES products(product_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_promos_active    ON promotions(is_active);
+CREATE INDEX IF NOT EXISTS idx_promos_valid     ON promotions(valid_from, valid_until);
+CREATE INDEX IF NOT EXISTS idx_promos_category  ON promotions(category);
+
+-- =====================================================================
+-- Table: chat_sessions
+-- Purpose: Log chatbot interactions for audit and evaluation
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    session_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id        INTEGER,               -- NULL for anonymous
+    session_token  TEXT    NOT NULL UNIQUE,
+    user_message   TEXT    NOT NULL,
+    retrieved_context TEXT,
+    bot_reply      TEXT    NOT NULL,
+    intent         TEXT,
+    blocked        INTEGER NOT NULL DEFAULT 0,
+    faithfulness_score REAL,             -- RAGAS-style 0-1
+    created_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_user_id  ON chat_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_chat_created  ON chat_sessions(created_at);
+CREATE INDEX IF NOT EXISTS idx_chat_blocked  ON chat_sessions(blocked);
+
+-- =====================================================================
+-- Table: delivery_zones
+-- Purpose: States and cities where DRINKOO delivers
+-- =====================================================================
+CREATE TABLE IF NOT EXISTS delivery_zones (
+    zone_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    state_name    TEXT    NOT NULL,
+    region        TEXT    NOT NULL,  -- 'North'|'South'|'East'|'West'|'Central'|'Northeast'
+    cities        TEXT    NOT NULL,  -- comma-separated city list
+    is_active     INTEGER NOT NULL DEFAULT 1,
+    same_day      INTEGER NOT NULL DEFAULT 0,  -- 1 = same-day delivery available
+    delivery_days INTEGER NOT NULL DEFAULT 2,   -- typical delivery time in days
+    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_zones_region ON delivery_zones(region);
+CREATE INDEX IF NOT EXISTS idx_zones_active ON delivery_zones(is_active);
