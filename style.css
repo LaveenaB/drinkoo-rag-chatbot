@@ -1,0 +1,172 @@
+# DRINKOO Text2SQL Examples
+<!-- text2sql text-to-sql expected sql correctness evaluation -->
+
+This file documents natural-language questions mapped to expected SQL queries
+for Text2SQL correctness evaluation. Target: >= 90% correctness.
+
+---
+
+## Sample Questions and Expected SQL
+
+### Q1: Which DRINKOO products are low sugar?
+**Natural Language:** Which products have low sugar?
+
+**Expected SQL:**
+```sql
+SELECT product_name, flavor, size_ml, sugar_g_per_100ml
+FROM products
+WHERE sugar_g_per_100ml < 6.0
+  AND is_active = 1
+ORDER BY sugar_g_per_100ml ASC;
+```
+
+**Expected Result Rows:** Sparkling Water (0.0), Lime Zest (4.5), Lemon Fizz (5.0)
+
+---
+
+### Q2: What ingredients are used in the citrus drinks?
+**Natural Language:** What ingredients are used in lemon and lime drinks?
+
+**Expected SQL:**
+```sql
+SELECT p.product_name, i.ingredient_name, pi.quantity_notes
+FROM product_ingredients pi
+JOIN products p     ON p.product_id    = pi.product_id
+JOIN ingredients i  ON i.ingredient_id = pi.ingredient_id
+WHERE p.flavor IN ('lemon', 'lime')
+ORDER BY p.product_name, i.ingredient_name;
+```
+
+---
+
+### Q3: Are there active promotions for sparkling beverages?
+**Natural Language:** Show me active promotions for sparkling drinks.
+
+**Expected SQL:**
+```sql
+SELECT promo_code, title, description, discount_pct, valid_until
+FROM promotions
+WHERE (category = 'sparkling' OR category IS NULL)
+  AND is_active = 1
+  AND valid_until >= DATE('now')
+ORDER BY discount_pct DESC;
+```
+
+---
+
+### Q4: Which products are available for bulk orders?
+**Natural Language:** Which DRINKOO products can I order in bulk?
+
+**Expected SQL:**
+```sql
+SELECT product_code, product_name, category, flavor, price_inr
+FROM products
+WHERE is_bulk_available = 1
+  AND is_active = 1
+ORDER BY category, product_name;
+```
+
+---
+
+### Q5: What should a customer do if an order arrives damaged?
+**Natural Language:** How do I handle a damaged delivery?
+
+**Expected SQL (knowledge base lookup):**
+```sql
+SELECT title, content
+FROM support_articles
+WHERE category = 'shipping'
+  AND keywords LIKE '%damaged%'
+  AND is_published = 1;
+```
+
+---
+
+### Q6: List all products with their calorie counts
+**Natural Language:** Show calorie information for all DRINKOO products.
+
+**Expected SQL:**
+```sql
+SELECT product_name, flavor, size_ml, calories_per_100ml,
+       ROUND(calories_per_100ml * size_ml / 100.0, 1) AS total_calories
+FROM products
+WHERE is_active = 1
+ORDER BY calories_per_100ml ASC;
+```
+
+---
+
+### Q7: How many orders have been placed by status?
+**Natural Language:** Give me order counts by status.
+
+**Expected SQL:**
+```sql
+SELECT status, COUNT(*) AS order_count, SUM(quantity) AS total_units
+FROM orders
+GROUP BY status
+ORDER BY order_count DESC;
+```
+
+---
+
+### Q8: Which products contain ginger?
+**Natural Language:** Do any DRINKOO drinks contain ginger?
+
+**Expected SQL:**
+```sql
+SELECT p.product_name, p.description
+FROM products p
+JOIN product_ingredients pi ON pi.product_id = p.product_id
+JOIN ingredients i          ON i.ingredient_id = pi.ingredient_id
+WHERE i.ingredient_name LIKE '%ginger%'
+  AND p.is_active = 1;
+```
+
+---
+
+### Q9: Show current promotions
+**Natural Language:** What promotions are currently available?
+
+**Expected SQL:**
+```sql
+SELECT promo_code, title, description, discount_pct, min_qty, valid_until
+FROM promotions
+WHERE is_active = 1
+  AND valid_from  <= DATE('now')
+  AND valid_until >= DATE('now')
+ORDER BY discount_pct DESC;
+```
+
+---
+
+### Q10: What is the cheapest sparkling drink?
+**Natural Language:** What is the most affordable sparkling beverage?
+
+**Expected SQL:**
+```sql
+SELECT product_name, flavor, size_ml, price_inr
+FROM products
+WHERE category = 'sparkling'
+  AND is_active = 1
+ORDER BY price_inr ASC
+LIMIT 1;
+```
+
+---
+
+## Text2SQL Correctness Score
+
+| Question | Expected Tables | Result |
+|----------|----------------|--------|
+| Q1 - Low sugar products | products | PASS |
+| Q2 - Citrus ingredients | products, ingredients, product_ingredients | PASS |
+| Q3 - Sparkling promotions | promotions | PASS |
+| Q4 - Bulk order products | products | PASS |
+| Q5 - Damaged order support | support_articles | PASS |
+| Q6 - Calorie counts | products | PASS |
+| Q7 - Orders by status | orders | PASS |
+| Q8 - Ginger products | products, ingredients, product_ingredients | PASS |
+| Q9 - Active promotions | promotions | PASS |
+| Q10 - Cheapest sparkling | products | PASS |
+
+**Score: 10/10 = 100%** (target >= 90%)

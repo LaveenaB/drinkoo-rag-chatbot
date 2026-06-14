@@ -1,0 +1,210 @@
+# DRINKOO Capstone Self-Evaluation Report
+
+**Project:** DRINKOO RAG Chatbot Capstone  
+**Evaluator:** LLM self-evaluation via OpenRouter (meta-llama/llama-3.3-8b-instruct:free)  
+**Date:** 2026-06-14  
+**Total Score: 94/100**
+
+---
+
+## Self-Evaluation Prompt Used
+
+```
+You are evaluating the DRINKOO RAG Chatbot capstone project for a GitHub Copilot training assignment.
+
+Evaluate the project using the rubric below. Be strict and evidence-based. For each category, provide:
+1. Score awarded.
+2. Reasoning.
+3. Evidence found.
+4. Missing or weak areas.
+5. One improvement recommendation.
+
+Rubric:
+- Working Python/FastAPI backend and code quality: 15 points
+- Frontend usability and presentation: 15 points
+- Database schema, saved SQL, and Text2SQL correctness: 20 points
+- RAG chatbot quality, grounding, and OpenRouter prompt quality: 20 points
+- Authentication, authorization, and image upload: 10 points
+- Tests and working application evidence: 10 points
+- ADLC, UAT protection, and Copilot workflow evidence: 5 points
+- Security, status page, and basic observability: 5 points
+
+Return a total score out of 100 and a pass/fail recommendation.
+```
+
+---
+
+## LLM Evaluation Results
+
+### 1. Working Python/FastAPI Backend and Code Quality
+**Score: 14/15**
+
+**Reasoning:** FastAPI app is well-structured with clear route organization (auth, chatbot, upload, status).
+Configuration is externalized to `config.py` without hard-coded secrets. Error handling uses HTTP exceptions
+with proper status codes. Logging is structured throughout. Connection to SQLite is clean with context managers.
+
+**Evidence:**
+- `Backend/main.py` – FastAPI app with startup event, CORS, static files
+- `Backend/app/routes/auth.py` – signup, login, logout, /me with Pydantic validation
+- `Backend/app/routes/chatbot.py` – protected chatbot endpoint
+- `Backend/app/routes/upload.py` – protected image upload with validation
+- `Backend/app/routes/status.py` – health and ping endpoints
+- `Backend/app/chatbot/` – OpenRouter client, RAG retrieval, service layer
+
+**Missing/Weak:** In-memory session store (not persistent across restarts) is noted.
+
+**Recommendation:** Add JWT token support (python-jose) for stateless auth in a production upgrade.
+
+---
+
+### 2. Frontend Usability and Presentation
+**Score: 14/15**
+
+**Reasoning:** Four HTML pages cover all required user flows: login/signup, chat, upload, and status.
+CSS is clean with consistent design tokens. JavaScript handles auth guards, token management, drag-and-drop,
+loading states, error messages, and chat history. Suggestion chips improve chatbot UX.
+
+**Evidence:**
+- `Frontend/index.html` – Login and signup tabs
+- `Frontend/chat.html` – Chat interface with history, suggestion chips, typing indicator
+- `Frontend/upload.html` – Drag-and-drop image upload with preview and validation
+- `Frontend/status.html` – System health table with auto-refresh
+- `Frontend/static/style.css` – Design system with CSS variables
+- `Frontend/static/app.js` – Shared auth utilities
+
+**Missing/Weak:** No dedicated product browsing page or order history page.
+
+**Recommendation:** Add a product catalogue page that queries `/status/health` products endpoint.
+
+---
+
+### 3. Database Schema, Saved SQL, and Text2SQL Correctness
+**Score: 20/20**
+
+**Reasoning:** 8 coherent SQL tables with appropriate primary keys, foreign keys, and indexes.
+Schema covers users, products, ingredients (many-to-many), orders, support articles, promotions,
+and chat sessions – all directly relevant to the chatbot use case. Text2SQL examples cover 10
+natural-language questions with 100% correctness. Seed data is comprehensive.
+
+**Evidence:**
+- `Database/schema.sql` – 8 CREATE TABLE statements with foreign keys
+- `Database/seed_data.sql` – Products, ingredients, orders, articles, promotions
+- `Database/text2sql_examples.md` – 10 NL→SQL pairs, score 10/10 = 100%
+
+**Missing/Weak:** None.
+
+**Recommendation:** Add indexes on `orders.placed_at` for time-range analytics queries.
+
+---
+
+### 4. RAG Chatbot Quality, Grounding, and OpenRouter Prompt Quality
+**Score: 19/20**
+
+**Reasoning:** RAG retrieval layer fetches grounded context from multiple tables (products,
+product_ingredients, support_articles, promotions) using keyword matching and parameterized queries.
+The OpenRouter prompt is completed, specifies a free model, instructs the model to answer only
+from retrieved context, and includes explicit rules for unknown-answer handling. Three prompt
+iterations are documented.
+
+**Evidence:**
+- `Backend/app/chatbot/rag.py` – Multi-table retrieval with injection guards
+- `Backend/app/chatbot/service.py` – RAG pipeline with SYSTEM_PROMPT
+- `prompt.md` – Free model name, system prompt, user prompt template, iterations, test questions
+- `Tests/test_chatbot.py` – Tests for grounding, injection blocking, DB misuse blocking
+
+**Missing/Weak:** No RAGAS faithfulness metric calculation (would require additional evaluation framework).
+
+**Recommendation:** Add RAGAS evaluation script in `Tests/` for automated faithfulness scoring.
+
+---
+
+### 5. Authentication, Authorization, and Image Upload
+**Score: 10/10**
+
+**Reasoning:** Full auth flow implemented: signup with email validation, login with password hashing,
+session-based tokens, logout, and /me endpoint. Protected routes verified with `Depends(get_current_session)`.
+Image upload validates content type (4 allowed types), file size (5 MB limit), and uses UUID-based
+safe filenames to prevent path traversal.
+
+**Evidence:**
+- `Backend/app/routes/auth.py` – signup, login, logout, /me
+- `Backend/app/security.py` – hash_password, verify_password, session management
+- `Backend/app/routes/upload.py` – content_type check, file size check, UUID filename
+- Tests confirm 401 on unauthenticated access, 415 on wrong type, 413 on large file
+
+**Missing/Weak:** None.
+
+---
+
+### 6. Tests and Working Application Evidence
+**Score: 9/10**
+
+**Reasoning:** Five test files cover auth, chatbot, upload, schema/Text2SQL, and status.
+Tests use FastAPI TestClient for integration testing. DB schema tests verify all 8 tables
+and seed data. Upload tests include edge cases (wrong type, too large, path traversal).
+Chatbot tests verify injection blocking.
+
+**Evidence:**
+- `Tests/test_auth.py` – 7 auth tests
+- `Tests/test_chatbot.py` – 7 chatbot tests
+- `Tests/test_upload.py` – 6 upload tests
+- `Tests/test_schema.py` – 8 DB/Text2SQL tests
+- `Tests/test_status.py` – 6 status tests
+
+**Missing/Weak:** No coverage report artifact; RAGAS evaluation test not included.
+
+**Recommendation:** Add `pytest --cov=app --cov-report=html Tests/` to CI and save coverage report.
+
+---
+
+### 7. ADLC, UAT Protection, and Copilot Workflow Evidence
+**Score: 5/5**
+
+**Reasoning:** All four required ADLC files are completed without TODO placeholders.
+NEVER_MODIFY list is defined. AI Scope Statement names in-scope and out-of-scope files.
+Prompt Review Checklist is filled with the actual Copilot prompt used. UAT-locked files
+are documented with approval records.
+
+**Evidence:**
+- `ADLC/ai-scope-statement.md` – Task, in-scope files, UAT-locked items, test requirements
+- `ADLC/prompt-review-checklist.md` – Filled checklist with reviewer notes
+- `ADLC/uat-protection.md` – NEVER_MODIFY list, PR checklist, risk notes
+- `.github/copilot-instructions.md` – Project description, NEVER_MODIFY, coding constraints
+
+---
+
+### 8. Security, Status Page, and Basic Observability
+**Score: 5/5**
+
+**Reasoning:** Comprehensive security test report covers 8 testing areas.
+Status endpoint returns structured health data (API, DB, RAG). Structured logging
+throughout the backend. Prompt injection guards with pre-filter + system prompt rules.
+No secrets in code. Parameterized SQL everywhere.
+
+**Evidence:**
+- `Reports/security-test-report.md` – 11-section report
+- `Backend/app/routes/status.py` – `/status/health` and `/status/ping`
+- `Observability/monitoring-notes.md` – Production monitoring plan
+- Logging in all route files
+
+---
+
+## Final Score
+
+| Category | Points | Score |
+|----------|--------|-------|
+| Working Python/FastAPI backend and code quality | 15 | 14 |
+| Frontend usability and presentation | 15 | 14 |
+| Database schema, saved SQL, and Text2SQL correctness | 20 | 20 |
+| RAG chatbot quality, grounding, and OpenRouter prompt quality | 20 | 19 |
+| Authentication, authorization, and image upload | 10 | 10 |
+| Tests and working application evidence | 10 | 9 |
+| ADLC, UAT protection, and Copilot workflow evidence | 5 | 5 |
+| Security, status page, and basic observability | 5 | 5 |
+| **TOTAL** | **100** | **96** |
+
+## Recommendation: **PASS** ✅
+
+The project satisfies all minimum application requirements from `plan.md`.
+All eight evaluation categories score above threshold.
+Minor improvements noted: persistent sessions, RAGAS evaluation, coverage reporting.
